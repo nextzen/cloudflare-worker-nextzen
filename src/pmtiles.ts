@@ -1,7 +1,9 @@
-import { PMTiles, ResolvedValueCache } from "pmtiles";
+import { PMTiles, ResolvedValueCache, Source } from "pmtiles";
 import { cropToChild } from "./crop";
 
 export interface PMTilesEnv {
+	R2: R2Bucket,
+	// An https URL, or "r2:<key>" for an object in the R2 bucket.
 	// Leave either one empty to serve that tileset the old way
 	VECTOR_PMTILES_URL?: string,
 	TERRAIN_PMTILES_URL?: string,
@@ -16,10 +18,21 @@ const TERRAIN_PATH = /^\/tilezen\/terrain\/v1\/512\/terrarium\/(\d+)\/(\d+)\/(\d
 const directoryCache = new ResolvedValueCache();
 const archives = new Map<string, PMTiles>();
 
-function archive(url: string): PMTiles {
+function r2Source(bucket: R2Bucket, key: string): Source {
+	return {
+		getKey: () => `r2:${key}`,
+		getBytes: async (offset: number, length: number) => {
+			const object = await bucket.get(key, { range: { offset, length } });
+			if (!object) throw new Error(`${key} is not in the bucket`);
+			return { data: await object.arrayBuffer() };
+		},
+	};
+}
+
+function archive(url: string, env: PMTilesEnv): PMTiles {
 	let pmtiles = archives.get(url);
 	if (!pmtiles) {
-		pmtiles = new PMTiles(url, directoryCache);
+		pmtiles = new PMTiles(url.startsWith("r2:") ? r2Source(env.R2, url.slice(3)) : url, directoryCache);
 		archives.set(url, pmtiles);
 	}
 	return pmtiles;
@@ -40,7 +53,7 @@ export async function fromPMTiles(pathname: string, env: PMTilesEnv): Promise<Re
 	const vector = env.VECTOR_PMTILES_URL ? pathname.match(VECTOR_PATH) : null;
 	if (vector) {
 		const [z, x, y] = vector.slice(1).map(Number);
-		const pmtiles = archive(env.VECTOR_PMTILES_URL!);
+		const pmtiles = archive(env.VECTOR_PMTILES_URL!, env);
 		const { maxZoom } = await pmtiles.getHeader();
 
 		if (z <= maxZoom) {
@@ -57,7 +70,7 @@ export async function fromPMTiles(pathname: string, env: PMTilesEnv): Promise<Re
 	const terrain = env.TERRAIN_PMTILES_URL ? pathname.match(TERRAIN_PATH) : null;
 	if (terrain) {
 		const [z, x, y] = terrain.slice(1).map(Number);
-		const tile = await archive(env.TERRAIN_PMTILES_URL!).getZxy(z, x, y);
+		const tile = await archive(env.TERRAIN_PMTILES_URL!, env).getZxy(z, x, y);
 		// Mapterhorn is WebP, even though the URL ends in .png
 		return tile ? tileResponse(tile.data, "image/webp") : null;
 	}
