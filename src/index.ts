@@ -1,4 +1,6 @@
-export interface Env {
+import { fromPMTiles, PMTilesEnv } from "./pmtiles";
+
+export interface Env extends PMTilesEnv {
 	// Example binding to KV. Learn more at https://developers.cloudflare.com/workers/runtime-apis/kv/
 	// MY_KV_NAMESPACE: KVNamespace;
 	//
@@ -116,6 +118,18 @@ export default {
 				ctx.waitUntil(cache.put(cacheKey, resp.clone()));
 				return resp;
 			}
+		}
+
+		try {
+			const pmtilesResponse = await fromPMTiles(cacheUrl.pathname, env);
+			if (pmtilesResponse) {
+				console.log(`PMTiles hit on ${cacheUrl.pathname}`);
+				ctx.waitUntil(cache.put(cacheKey, pmtilesResponse.clone()));
+				return pmtilesResponse;
+			}
+		} catch (e) {
+			// The archives are remote, so fall back to R2 and the origin if reading one fails
+			console.log(`PMTiles error on ${cacheUrl.pathname}: ${e}`);
 		}
 
 		// Check cache for tile (without api_key to increase hit rate)

@@ -8,6 +8,11 @@ routes = [
     { pattern = "tiles.nextzen.org/tilezen/*", zone_id = "11aca1210e4430d8e1d048512cd0ed3f" },
 ]
 
+[vars]
+VECTOR_PMTILES_URL = "https://r2-public.protomaps.com/protomaps-sample-datasets/tilezen.pmtiles"
+# Off for now: Mapterhorn has no ocean depths. https://download.mapterhorn.com/planet.pmtiles
+TERRAIN_PMTILES_URL = ""
+
 [[r2_buckets]]
 binding = 'R2'
 bucket_name = 'nextzen'
